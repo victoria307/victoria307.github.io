@@ -12,6 +12,10 @@ export default defineConfig(({ mode }) => ({
       ? [
           {
             name: 'public-snapshot',
+            apply: 'build',
+            transformIndexHtml(html) {
+              return html.replace('content="noindex,nofollow"', 'content="index,follow"')
+            },
             generateBundle() {
               const emit = (dir: string, fileName: string) =>
                 this.emitFile({ type: 'asset', fileName, source: readFileSync(dir + '/' + fileName) })

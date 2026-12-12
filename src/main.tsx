@@ -35,6 +35,7 @@ import './style.css'
 
 const Planet = lazy(() => import('./Planet'))
 const { places } = original
+const homeTitle = document.title
 let data = original
 let p = data.profile
 const params = new URLSearchParams(location.search)
@@ -545,7 +546,9 @@ function App() {
     const item = (view.panel === 'research' ? papers : projects).find((row) => row.slug === view.slug)
     document.title = item
       ? item.title + ' · ' + p.name
-      : (view.panel ? places[view.panel][0] + ' · ' : view.planet ? 'Courtyard View · ' : '') + p.name
+      : view.panel || view.planet
+        ? (view.panel ? places[view.panel][0] : 'Courtyard View') + ' · ' + p.name
+        : homeTitle
   }, [view])
   return (
     <div className={view.planet ? 'world' : ''}>
