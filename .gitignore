@@ -1,0 +1,22 @@
+node_modules/
+dist/
+dist-pages/
+# Local operational notes and private review records
+/docs/
+/README.md
+.local/
+.env*
+!.env.example
+.xiaoyi-private/
+materials/
+review/
+*.log
+*.local
+*.pdf
+*.jpg
+*.JPG
+*.jpeg
+*.webp
+*.png
+!/pages/portrait.jpg
+!/pages/Xiaoyi_Zhao_CV.pdf

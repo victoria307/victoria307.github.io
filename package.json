@@ -1,0 +1,41 @@
+{
+  "name": "xiaoyi-site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "start": "node server/serve.mjs",
+    "editor-key": "node server/key.mjs",
+    "test:editor": "node scripts/editor-test.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src vite.config.ts server/api.ts",
+    "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --mode pages --outDir dist-pages",
+    "export:pages": "node scripts/export-pages.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "review": "node scripts/review.mjs",
+    "format": "prettier --write src scripts vite.config.ts index.html"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.2.5",
+    "@fontsource-variable/newsreader": "^5.2.5",
+    "lucide-react": "^0.562.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.180.0",
+    "eslint": "^9.39.0",
+    "playwright-core": "^1.57.0",
+    "prettier": "3.6.2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.1",
+    "vite": "^7.3.0"
+  }
+}

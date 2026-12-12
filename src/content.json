@@ -1,0 +1,143 @@
+{
+  "profile": {
+    "name": "Xiaoyi Zhao",
+    "position": "Ph.D. Student",
+    "department": "Agricultural and Applied Economics",
+    "institution": "Virginia Tech",
+    "portrait": "/review-media/portrait.jpg",
+    "bio": [
+      "I am Xiaoyi, a third-year Ph.D. student in the Department of Agricultural and Applied Economics at Virginia Tech. My research focuses on health economics, using causal inference methods to examine policy-relevant questions.",
+      "Alongside my research, I develop AI tools powered by large language models and apply remote sensing methods to analyze environmental data."
+    ],
+    "interests": ["Health Economics", "Causal Inference", "Remote Sensing", "Large Language Models"],
+    "email": "xiaoyiz@vt.edu",
+    "scholar": "https://scholar.google.com/citations?user=Pfrwej0AAAAJ&hl=en&inst=13410158990364976897",
+    "linkedin": "https://www.linkedin.com/in/xiaoyi-zhao-32457a248/",
+    "cv": "/review-media/cv.pdf",
+    "education": [
+      ["Ph.D. in Agricultural and Applied Economics", "Virginia Tech", "2024 – Present"],
+      ["M.A. in Economics", "Duke University", "2022 – 2024"],
+      [
+        "B.A. in Economics and Philosophy, with honors",
+        "University of California, Davis",
+        "2018 – 2021"
+      ]
+    ]
+  },
+  "places": {
+    "about": ["About Me", "About", "About Me"],
+    "research": ["Research & Papers", "Research", "Research"],
+    "projects": ["Projects", "Projects", "Projects"],
+    "teaching": ["Teaching", "Teaching", "Teaching"],
+    "service": ["Leadership & Service", "Service", "Service"],
+    "awards": ["Awards & Experience", "Awards", "Awards"],
+    "dog": ["A little companion", "", ""]
+  },
+  "papers": [
+    {
+      "slug": "assisted-and-unassisted-suicide",
+      "title": "Effect of Physician-Assisted Suicide and Euthanasia on Unassisted Suicide",
+      "authors": ["Xiaoyi Zhao"],
+      "journal": "Duke Journal of Economics",
+      "year": 2024,
+      "volume": "XXXVI",
+      "season": "Summer",
+      "url": "https://sites.duke.edu/djepapers/files/2024/03/Zhao-Xiaoyi_2023_DJE.pdf",
+      "issue": "https://sites.duke.edu/djepapers/2024/09/12/vol-xxxvi-summer-2024/",
+      "summary": "I adapt Grossman’s model of demand for health to study how legal access to physician-assisted suicide or euthanasia may affect unassisted suicide rates among younger and older adults."
+    }
+  ],
+  "projects": [
+    {
+      "slug": "extension-ai",
+      "url": "",
+      "title": "AI Tool for Virginia Cooperative Extension",
+      "period": "Jun 2026 – Present",
+      "role": "Lead Architect & Developer",
+      "text": "I rebuilt a research assistant in Python to help Virginia Cooperative Extension staff find and use public datasets. A DuckDB catalog connects agricultural, health and census data. A Google Earth Engine tool calculates land cover by county.",
+      "tags": ["Python", "DuckDB", "Google Earth Engine"]
+    },
+    {
+      "slug": "childcare-costs",
+      "url": "",
+      "title": "Childcare Costs and Parental Employment",
+      "period": "Jun 2025 – Present",
+      "role": "Research Fellow",
+      "text": "I examine how changes in childcare subsidies affect families’ net income in Virginia. My work includes extracting data, calculating income as earnings change and reporting where families face sharp drops in benefits.",
+      "tags": ["Childcare policy", "Virginia"]
+    }
+  ],
+  "teaching": [
+    [
+      "Causal Inference",
+      "Teaching Assistant · Virginia Tech",
+      "Aug – Dec 2026",
+      "I hold office hours, help design assignments and the midterm exam, and give students feedback on their econometrics work."
+    ],
+    [
+      "Data Science for Public Good",
+      "Graduate Research Fellow · Workshops",
+      "Summers 2025 & 2026",
+      "I taught workshops on finding and organizing research data. In 2025, I also co-taught hands-on sessions on R Shiny and Git."
+    ],
+    [
+      "Economics and Philosophy",
+      "Tutor · UC Davis",
+      "Oct 2019 – Mar 2020",
+      "I tutored students in introductory ethics, intermediate macroeconomics and intermediate microeconomics."
+    ]
+  ],
+  "service": [
+    [
+      "Graduate Student Association for Agricultural and Applied Economics",
+      "President",
+      "Aug 2025 – Present",
+      "I organize events that bring students and faculty together and coordinate the work of student volunteers and departmental staff."
+    ],
+    [
+      "Data Science for Public Good",
+      "Graduate Research Fellow Lead",
+      "Jun – Aug 2026",
+      "I coordinated the undergraduate fellows’ program, mentored students as they developed research projects and led a team building an R prototype for Virginia Cooperative Extension."
+    ],
+    [
+      "Data Science Tools in Action",
+      "Virtual Speaker Series · The Kohl Centre at Virginia Tech",
+      "Jun – Nov 2025",
+      "I worked with speakers and staff to plan and publicize sessions on data science tools in economics."
+    ]
+  ],
+  "awards": [
+    ["Paul J. Driscoll Graduate Fellowship", "Virginia Tech", "2025"],
+    ["Merit-Based Tuition Waiver", "Duke University", "2022 – 2024"],
+    ["Citation for Outstanding Performance in Philosophy", "UC Davis", "2020 – 2021"],
+    ["Department Citation in Economics", "UC Davis", "2020 – 2021"]
+  ],
+  "experience": [
+    [
+      "Gun Shows and Firearm-Related Death Rates",
+      "Research Assistant · Prof. Jeff DeSimone",
+      "Aug 2023 – Present"
+    ],
+    [
+      "Driver’s License Suspension in North Carolina",
+      "Research Assistant · JustScience Lab, Duke Law School",
+      "Jul – Aug 2023"
+    ],
+    [
+      "Defining High Crime Areas",
+      "Research Assistant · JustScience Lab, Duke Law School",
+      "Feb – Jul 2023"
+    ],
+    [
+      "The Economic History of California",
+      "Research Assistant · Dr. Katherine Eriksson",
+      "Mar – Jul 2020"
+    ]
+  ],
+  "dog": {
+    "enabled": false,
+    "photos": [],
+    "caption": ""
+  }
+}

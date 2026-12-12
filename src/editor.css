@@ -1,0 +1,179 @@
+.editor {
+  max-width: 1050px;
+  margin: 0 auto;
+  padding: 32px 5vw 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.editor.login {
+  max-width: 540px;
+  margin: 10vh auto;
+  padding: 45px 5%;
+  background: #fffef9;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 12px 40px #3455630b;
+}
+.editor.login form {
+  margin: 28px 0;
+}
+.editor h1 {
+  font:
+    500 28px/1.3 DM,
+    system-ui,
+    sans-serif;
+  margin: 20px 0;
+  letter-spacing: 0.01em;
+}
+.editor .tools {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.editor .tools strong {
+  margin-right: auto;
+}
+.editor svg {
+  width: 16px;
+  height: 16px;
+}
+.editor a,
+.editor button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  color: var(--blue);
+  background: none;
+  border: none;
+  padding: 9px 0;
+  cursor: pointer;
+}
+.editor button.primary,
+.editor .add {
+  padding: 11px 18px;
+  background: var(--ink);
+  border-radius: 8px;
+  color: var(--paper);
+}
+.editor button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.editor p {
+  font-size: 14px;
+  color: #596a74;
+  line-height: 1.7;
+  margin-bottom: 16px;
+}
+.editor .workspace {
+  display: grid;
+  grid-template-columns: 155px minmax(0, 1fr);
+  gap: 42px;
+  margin: 18px 0 40px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.editor aside {
+  align-self: start;
+  position: sticky;
+  top: 10px;
+  display: grid;
+  gap: 5px;
+  padding-top: 17px;
+}
+.editor aside button {
+  padding: 11px 16px;
+  border-radius: 8px;
+}
+.editor aside button[aria-pressed='true'] {
+  background: #e2e9ea;
+  color: var(--ink);
+  font-weight: 600;
+}
+.editor fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.editor .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+.editor label {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 18px;
+}
+.editor input,
+.editor textarea {
+  display: block;
+  width: 100%;
+  margin: 7px 0 0;
+  resize: vertical;
+  background: white;
+  border: 1px solid #c8d3d7;
+  border-radius: 8px;
+  font:
+    16px/1.55 DM,
+    system-ui,
+    sans-serif;
+  color: var(--body);
+  padding: 10px 13px;
+}
+.editor .record {
+  padding: 20px 24px 4px;
+  background: #f0f1ec;
+  border-radius: 14px;
+  margin-bottom: 20px;
+}
+.editor .record .tools {
+  margin-bottom: 15px;
+}
+.editor .record img {
+  max-width: 100%;
+  max-height: 180px;
+  margin-bottom: 16px;
+}
+.editor .savebar {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+  padding: 18px 0;
+}
+.editor .notice {
+  color: #83501c;
+  margin: 6px 0 0;
+}
+@media (max-width: 760px) {
+  .editor .workspace {
+    display: block;
+  }
+  .editor aside {
+    grid-template-columns: repeat(3, 1fr);
+    position: static;
+  }
+  .editor aside button {
+    justify-content: center;
+    padding: 10px 2px;
+  }
+  .editor .tools {
+    gap: 9px;
+  }
+  .editor .pair {
+    display: block;
+  }
+  .editor .record {
+    padding: 14px 12px 2px;
+  }
+  .editor.login {
+    margin: 10vh 5%;
+  }
+  .editor .savebar .tools strong {
+    width: 100%;
+  }
+}
