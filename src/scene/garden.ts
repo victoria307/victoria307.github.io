@@ -3,7 +3,7 @@ import type { Place } from '../main'
 import { group, plinth, vec, type XYZ } from './stone'
 import { terraces, gardens, grounds } from './land'
 import { sites, centre } from './layout'
-import { onPath, queenRoute } from './paths'
+import { nearEntrance, onPath, queenRoute } from './paths'
 import { library } from './library'
 import { loggia } from './loggia'
 import { island, baseRise } from './island'
@@ -151,6 +151,11 @@ export function buildGarden(canvas: HTMLCanvasElement, rearCourt?: RearCourt | n
     const id = obj?.userData.place as Place | undefined
     if (id) return { id }
     if (camera.position.y < 0) return hit ? { id: undefined } : null
+    const path =
+      floating && obj === paving && hit && camera.position.y > 3.4 ? onPath(hit.point) : undefined
+    // On a phone the rear landing can fall inside the queen's padded hit
+    // area. A visible entrance wins over padding, never over the piece itself.
+    if (path && nearEntrance(path)) return { id: undefined, path }
     // Keep a generous target around the slender shaft, without overriding
     // a real hit on any of the surrounding buildings.
     const a = piece.position
@@ -165,7 +170,6 @@ export function buildGarden(canvas: HTMLCanvasElement, rearCourt?: RearCourt | n
     const dy = ((T.MathUtils.clamp(y, a.y, b.y) - y) * canvas.clientHeight) / 2
     if (dx * dx + dy * dy <= 24 * 24) return { id: 'about' as const }
     if (!hit) return null
-    const path = floating && obj === paving && camera.position.y > 3.4 ? onPath(hit.point) : undefined
     return { id: undefined, path }
   }
 

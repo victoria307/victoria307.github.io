@@ -1,5 +1,6 @@
 import type { buildGarden, Pin } from './garden'
 import type { Place } from '../main'
+import { entrance } from './paths'
 
 const DEG = Math.PI / 180
 export const tuning = {
@@ -174,20 +175,24 @@ export function bindCourtyard(
         vx = vy = coast = 0
       }
     }
-    if (garden.route.advance(elapsed / 1000, motion())) dirty = true
+    // Complete a single trip before changing the URL. A new pointer press
+    // holds the route until we know if it is a drag or a new destination.
+    let arrived
+    if (garden.route.moving && !active && !keys.size && !wheelTimer) {
+      arrived = garden.route.advance(elapsed / 1000, motion())
+      dirty = true
+    }
     const continuing =
       garden.route.moving || (driven && (vx !== 0 || vy !== 0) && (dirty || !elapsed)) || coast !== 0
     if (dirty) draw(!!continuing || !!active?.moved || !!wheelTimer)
+    if (arrived) location.hash = 'planet/' + arrived
     if (continuing) schedule()
     else if (!active?.moved && !wheelTimer) finishGesture()
   }
   function cancelMotion() {
-    if (garden.route.moving) {
-      garden.route.pause()
-      dirty = true
-    }
     if (frame) cancelAnimationFrame(frame)
     vx = vy = coast = frame = 0
+    if (garden.route.moving) schedule()
   }
   function glide() {
     if (motion() || Math.hypot(vx, vy) < 0.06) {
@@ -222,6 +227,10 @@ export function bindCourtyard(
   function read(panel?: Place) {
     // Only transitions into and out of the reader move the island.
     if (paused === !!panel) return
+    if (garden.route.moving) {
+      garden.route.pause()
+      dirty = true
+    }
     stop()
     paused = !!panel
     if (motion()) {
@@ -398,9 +407,9 @@ export function bindCourtyard(
         const trigger = a.link ? stage.querySelector<HTMLElement>('.' + a.link + ' .pin') : canvas
         trigger?.focus({ preventScroll: true })
         openingTap = true
-        location.hash = 'planet/' + chosen
+        select(chosen)
       } else if (hit?.path) {
-        garden.route.move(hit.path, motion())
+        garden.route.move(hit.path)
         startSlide()
       }
       return
@@ -413,6 +422,16 @@ export function bindCourtyard(
     }
   }
 
+  function select(id: Place) {
+    const door = entrance(id)
+    if (door) {
+      garden.route.move(door)
+      startSlide()
+    } else {
+      garden.route.pause()
+      location.hash = 'planet/' + id
+    }
+  }
   function startSlide() {
     clearHint()
     last = performance.now()
@@ -440,7 +459,7 @@ export function bindCourtyard(
     if (e.key.toLowerCase() === 'q' && !e.repeat && !active && view.elevation > 10 * DEG) {
       e.preventDefault()
       stop()
-      garden.route.next(motion())
+      garden.route.next()
       startSlide()
       return
     }
@@ -506,11 +525,16 @@ export function bindCourtyard(
     },
     { capture: true, ...opt },
   )
-  // The completed pointer sequence decides the action. Keep native Enter on links.
+  // Pointer activation is handled on pointerup. Keyboard and assistive
+  // activation of the same links must take the same route.
   stage.addEventListener(
     'click',
     (e) => {
-      if (e.detail > 0) e.preventDefault()
+      if (e.detail > 0) return e.preventDefault()
+      const link = (e.target as Element).closest<HTMLAnchorElement>('.annotation a')
+      if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      if (!blocked()) select(link.hash.split('/')[1] as Place)
     },
     opt,
   )
@@ -555,6 +579,7 @@ export function bindCourtyard(
     release() {
       resize.disconnect()
       events.abort()
+      garden.route.pause()
       inMotion = dirty = false
       stop()
       garden.release()

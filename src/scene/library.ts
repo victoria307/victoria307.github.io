@@ -13,7 +13,7 @@ import {
   vec,
   type Parent,
 } from './stone'
-import { scholar } from './statues'
+import { knight } from './knight'
 
 // A single Ionic order for the library. Ends of the flutes fade into the
 // fillets, and the profile swells slightly above the lower third.
@@ -236,7 +236,7 @@ export function library(p: Parent) {
     for (const t of [-1, 1]) place(k * 0.98, t * 0.186, (k * Math.PI) / 2)
   }
   pediment(upper)
-  const reader = group(p, 'Scholar on library steps', -0.72, -0.01, 1.39, 0.18)
-  plinth(reader, 0.343, 0.252)
-  scholar(group(reader, 'Figure', 0, 0.257)).scale.setScalar(0.98)
+  const pedestal = group(p, 'Library sculpture', -0.72, -0.01, 1.39, 0.18)
+  plinth(pedestal, 0.343, 0.252)
+  knight(group(pedestal, 'White knight', 0, 0.257, 0, -0.94))
 }

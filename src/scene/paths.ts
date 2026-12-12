@@ -1,26 +1,36 @@
 import { MathUtils, Vector3 } from 'three'
 import { approaches, centre } from './layout'
 
-// Each safe corridor follows an existing centre line. Leave room for the
-// queen's foot at the first riser, the fountain and the edge of the deck.
-const limits = [2.37, 2.37, 2.56, 2.56, 3.55, 2.58]
-const lanes = approaches.map(({ x, z, width }, i) => ({
+const lanes = approaches.map(({ x, z, width, stop, site }) => ({
   axis: new Vector3(x - centre.x, 0, z - centre.z).normalize(),
   half: width / 2,
-  end: limits[i],
+  end: stop,
+  site,
 }))
 type Stop = { lane: number; distance: number }
 const home = { lane: 0, distance: 0 }
 const origin = new Vector3(centre.x, 0, centre.z)
 
+export function entrance(id: string) {
+  const lane = lanes.findIndex((walk) => walk.site === id)
+  if (lane !== -1) return { lane, distance: lanes[lane].end }
+}
+
+export function nearEntrance(stop: Stop) {
+  const walk = lanes[stop.lane]
+  return walk.site !== null && stop.distance >= walk.end - 0.22
+}
+
 export function onPath(point: Vector3) {
   const d = point.clone().sub(origin)
   d.y = 0
   if (d.length() < 0.85) return home
-  if (d.length() < 1.29 || Math.abs(point.y - 0.0755) > 0.018) return
+  // The 7 mm joints expose the bed at 0.0525, including the exact centre
+  // of the two-row walk to the loggia. They belong to the same path.
+  if (d.length() < 1.29 || point.y < 0.052 || point.y > 0.088) return
   for (const [lane, { axis, half, end }] of lanes.entries()) {
     const distance = axis.dot(d)
-    if (distance > 1.28 && distance <= end + 0.3 && Math.abs(d.x * axis.z - d.z * axis.x) <= half)
+    if (distance > 1.28 && distance <= end + 0.4 && Math.abs(d.x * axis.z - d.z * axis.x) <= half)
       return { lane, distance: MathUtils.clamp(distance, 1.75, end) }
   }
 }
@@ -28,67 +38,75 @@ export function onPath(point: Vector3) {
 // A change of branch goes via the centre. The piece is never steered across
 // the open plaza or water. Keep its orientation fixed on ledges and paths.
 export function queenRoute(position: Vector3) {
-  const start = position.clone()
+  const startHeight = position.y
   let here = home
-  let legs: Stop[] = []
+  let legs: { from: number; to: Stop; elapsed: number; duration: number }[] = []
   let shortcut = 0
   function place(stop: Stop) {
     here = stop
     const d = stop.distance
     position.copy(origin).addScaledVector(lanes[stop.lane].axis, d)
-    // Account for the back of the 0.336-radius foot when clearing the dais.
-    const deck = 0.0755,
-      plaza = centre.height + 0.01
+    // Track the rear edge of the broad foot clearing the plinth, inlaid
+    // ring and three concentric treads, then settle on the paving stones.
+    const ledge = (a: number, b: number) => 1 - MathUtils.smoothstep(d, a, b)
     position.y =
-      deck +
-      (plaza - deck) * (1 - MathUtils.smoothstep(d, 1.5, 1.72)) +
-      (start.y - plaza) * (1 - MathUtils.smoothstep(d, 0.76, 0.93))
+      0.0755 +
+      (centre.height * 0.5 - 0.0755) * ledge(1.66, 1.72) +
+      centre.height * 0.3 * ledge(1.58, 1.66) +
+      centre.height * 0.2 * ledge(1.505, 1.58) +
+      0.012 * ledge(1.435, 1.505) +
+      0.02 * ledge(1.15, 1.22) +
+      (startHeight - centre.height - 0.032) * ledge(0.785, 0.89)
   }
-  function move(stop: Stop, instant: boolean) {
-    legs =
-      here.distance && stop.distance && stop.lane !== here.lane
-        ? [{ ...here, distance: 0 }, stop]
-        : [stop]
-    if (instant) {
-      place(stop)
-      legs = []
-    }
+  function move(stop: Stop) {
+    // Only a requested destination in the last part of a walk can dock.
+    // Replacing the legs also cancels any earlier arrival, even on a U-turn.
+    const to = { ...stop }
+    if (to.distance === 0) to.lane = here.lane
+    else if (nearEntrance(to)) to.distance = lanes[to.lane].end
+    const turn = here.distance > 0 && to.distance > 0 && to.lane !== here.lane
+    const leg = (from: number, target: Stop) => ({
+      from,
+      to: target,
+      elapsed: 0,
+      duration: (turn ? 0.83 : 1) * (0.18 + 0.14 * Math.abs(target.distance - from)),
+    })
+    legs = turn
+      ? [leg(here.distance, { lane: here.lane, distance: 0 }), leg(0, to)]
+      : [leg(here.distance, to)]
   }
   return {
     move,
     get moving() {
       return !!legs.length
     },
-    next(instant: boolean) {
+    next() {
       const lane = shortcut++ % (lanes.length + 1)
-      move(lane === lanes.length ? home : { lane, distance: lanes[lane].end }, instant)
+      move(lane === lanes.length ? home : { lane, distance: lanes[lane].end })
     },
     reset() {
       shortcut = 0
       legs = []
-      if (here.distance) place(home)
+      place(home)
     },
     pause() {
       legs = []
     },
     advance(seconds: number, instant: boolean) {
-      if (!legs.length) return false
-      const next = legs[0]
-      const remaining = next.distance - here.distance
-      const step = seconds * Math.min(3.8, 1.2 + 6 * Math.abs(remaining))
-      if (instant) {
-        place(legs[legs.length - 1])
-        legs = []
-      } else if (Math.abs(remaining) <= step) {
-        place(next)
+      while (legs.length) {
+        const leg = legs[0]
+        leg.elapsed += seconds
+        if (!instant && leg.from !== leg.to.distance && leg.elapsed < leg.duration) {
+          const t = MathUtils.smoothstep(leg.elapsed, 0, leg.duration)
+          place({ lane: leg.to.lane, distance: MathUtils.lerp(leg.from, leg.to.distance, t) })
+          return
+        }
+        place(leg.to)
+        seconds = leg.elapsed - leg.duration
         legs.shift()
-      } else {
-        place({
-          lane: next.distance ? next.lane : here.lane,
-          distance: here.distance + Math.sign(remaining) * step,
-        })
+        const walk = lanes[here.lane]
+        if (!legs.length && here.distance === walk.end) return walk.site
       }
-      return true
     },
   }
 }

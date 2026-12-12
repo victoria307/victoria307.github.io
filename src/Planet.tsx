@@ -80,8 +80,8 @@ export default function Planet({ panel }: { panel?: Place }) {
         <span className="sr" id="instructions">
           Drag or use arrow keys to rotate. Shift-drag to pan. B shows the underside. Scroll over the
           courtyard, pinch or use plus and minus to zoom. Tap a stone path to move the queen or press
-          Q to cycle through paths. Select the black queen for About Me. Home restores the overview.
-          Select a label to read.
+          Q to cycle through paths. Select a building or label to move there. Reaching an entrance
+          opens its details. Select the black queen for About Me. Home resets the view and queen.
         </span>
         <output className="scene-tip" hidden ref={tip} aria-hidden="true" />
         {failed && (

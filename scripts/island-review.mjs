@@ -111,10 +111,45 @@ try {
     await shot('queen-path')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.keyboard.press('q')
-    await idle()
+    await show('research')
     assert.notEqual(await position(), moved)
+    const entrance = await position()
+    await close()
+    assert.equal(await position(), entrance)
     await page.keyboard.press('Home')
     assert.equal(await position(), origin)
+    // A tap on the paving, the 3D facade and its label must dock identically.
+    // These are screen points in the two fixed overview viewports above.
+    const docks = new Set()
+    for (const [id, desktopPoints, mobilePoints] of [
+      ['research', [598, 484, 507, 289], [152, 431, 121, 353]],
+      ['projects', [842, 484, 931, 265], [238, 431, 275, 364]],
+      ['teaching', [492, 572, 377, 490], [115, 462, 91, 437]],
+      ['awards', [946, 570, 1064, 487], [274, 461, 317, 433]],
+      ['service', [720, 421, 720, 265], [195, 409, 196, 357]],
+    ]) {
+      const [x, y, bx, by] = mobile ? mobilePoints : desktopPoints
+      const label = page.locator('.' + id + ' .pin')
+      let dock
+      for (const activate of [
+        () => tap(x, y),
+        () => tap(bx, by),
+        () => (mobile ? label.tap() : label.click()),
+      ]) {
+        await activate()
+        await show(id)
+        dock ??= await position()
+        assert.notEqual(dock, origin)
+        assert.equal(await position(), dock)
+        await close()
+        assert.equal(await position(), dock)
+        await page.keyboard.press('Home')
+        await idle()
+        assert.equal(await position(), origin)
+      }
+      docks.add(dock)
+    }
+    assert.equal(docks.size, 5)
     await page.mouse.move(px, py)
     await page.mouse.down()
     await page.mouse.move(px + 48, py + 16)
