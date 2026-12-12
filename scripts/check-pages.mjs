@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { extname, join, relative, sep } from 'node:path'
 import { strict as assert } from 'node:assert'
 import { once } from 'node:events'
+import { execFileSync } from 'node:child_process'
 
 const live = process.argv.includes('--live')
 const types = {
@@ -67,27 +68,36 @@ try {
   await page.waitForSelector('.hero')
   assert.equal(await page.locator('h1').textContent(), data.profile.name)
   assert.deepEqual(await page.locator('.hero .bio p').allTextContents(), data.profile.bio)
-  if (data.profile.portrait) {
-    const image = page.locator('.portrait img')
+  const image = page.locator('.portrait img')
+  assert(
+    await image.evaluate(async (img) => {
+      await img.decode()
+      return img.naturalWidth > 0
+    }),
+  )
+  // In the live check compare against the tracked upstream blobs, never editor uploads.
+  for (const [filename, href] of [
+    ['portrait.jpg', await image.getAttribute('src')],
+    ['Xiaoyi_Zhao_CV.pdf', await page.locator('.links a[href$=".pdf"]').getAttribute('href')],
+  ]) {
+    assert.equal(href, '/' + filename)
+    const path = 'pages/' + filename
+    const expected = live
+      ? execFileSync('git', ['show', 'origin/main:' + path], { maxBuffer: 24 * 1024 * 1024 })
+      : readFileSync(path)
+    const response = await page.request.get(new URL(href, site).href)
+    assert.equal(response.status(), 200)
     assert(
-      await image.evaluate(async (img) => {
-        await img.decode()
-        return img.naturalWidth > 0
-      }),
+      expected.equals(await response.body()),
+      filename + ' differs from ' + (live ? 'origin/main' : 'pages'),
     )
-    if (data.profile.portrait.startsWith('/review-media/'))
-      assert.equal(await image.getAttribute('src'), '/portrait.jpg')
-  }
-  if (data.profile.cv.startsWith('/review-media/')) {
-    const cv = await page.locator('.links a[href$=".pdf"]').getAttribute('href')
-    const r = await page.request.get(new URL(cv, site).href)
-    assert.equal(r.status(), 200)
-    assert(readFileSync('pages/Xiaoyi_Zhao_CV.pdf').equals(await r.body()))
   }
   console.log('PASS · Academic profile, portrait and CV')
   await page.locator('.switch').click()
   await page.locator('.about .pin').waitFor()
   assert.equal(await page.locator('.dog').count(), 0)
+  assert.equal(await page.locator('.pin:visible').count(), 6)
+  assert.equal(await page.locator('.research .pin').textContent(), 'Publications')
   const camera = () => page.locator('canvas').getAttribute('data-camera')
   const pose = await camera()
   await page.mouse.move(717, 498)
@@ -103,7 +113,7 @@ try {
   await page.locator('dialog[open] .portrait img').waitFor()
   await page.keyboard.press('Escape')
   await page.locator('dialog').waitFor({ state: 'detached' })
-  console.log('PASS · Planet, drag, reset, About')
+  console.log('PASS · Floating island, orbit, overview, About')
   for (const [section, item] of [
     ['research', data.papers[0]],
     ['projects', data.projects[0]],

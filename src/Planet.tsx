@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { RotateCcw, Minus, Plus, Footprints, Pause, Play } from 'lucide-react'
+import { Scan, Map, Layers, Minus, Plus, Pause, Play } from 'lucide-react'
 import { icons, type Place } from './main'
 import { buildGarden, type Pin } from './scene/garden'
-import { bindRotation } from './scene/rotation'
+import { bindCourtyard } from './scene/rotation'
 import { places } from './content.json'
 import './planet.css'
 
@@ -23,7 +23,8 @@ export default function Planet({ panel }: { panel?: Place }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const pad = useRef<HTMLDivElement>(null)
   const reset = useRef<HTMLButtonElement>(null)
-  const controller = useRef<ReturnType<typeof bindRotation> | null>(null)
+  const controller = useRef<ReturnType<typeof bindCourtyard> | null>(null)
+  const [raised, setRaised] = useState(false)
   const [failed, setFailed] = useState(false)
   const [pins, setPins] = useState<Pin[]>([])
   useLayoutEffect(() => {
@@ -35,18 +36,19 @@ export default function Planet({ panel }: { panel?: Place }) {
     }
     canvas.addEventListener('webglcontextlost', lost)
     try {
-      controller.current = bindRotation(
+      controller.current = bindCourtyard(
         buildGarden(canvas),
         canvas,
         pad.current!,
         reset.current!,
+        setRaised,
         setPins,
         (id, x = 0, y = 0) => {
           const output = tip.current
           if (!output) return
           output.hidden = !id
           if (id) {
-            output.textContent = id === 'walk' ? 'Walk here' : places[id][0]
+            output.textContent = id === 'path' ? 'Move queen here' : places[id][0]
             output.style.left = Math.max(90, Math.min(x, window.innerWidth - 90)) + 'px'
             output.style.top = (y < 130 ? y + 48 : y - 16) + 'px'
           }
@@ -66,20 +68,20 @@ export default function Planet({ panel }: { panel?: Place }) {
 
   return (
     <main className="planet" data-reading={!!panel}>
-      <div className="sky">
-        <span />
-        <span />
-      </div>
-      <div className="stage">
+      <div className="sky" />
+      <div className="stage" inert={!!panel}>
         <canvas
           ref={ref}
           tabIndex={failed ? -1 : 0}
           aria-describedby="instructions"
+          aria-keyshortcuts="Q B Home"
           aria-label="Xiaoyi’s three-dimensional sculpture garden. Drag to rotate, or use the arrow keys. Home resets the view."
         />
         <span className="sr" id="instructions">
-          Drag or use arrow keys to rotate. Scroll over the planet, pinch or use plus and minus to
-          zoom. Select a path to walk, or press W. Home restores the front. Select a label to read.
+          Drag or use arrow keys to rotate. Shift-drag to pan. B shows the underside. Scroll over the
+          courtyard, pinch or use plus and minus to zoom. Tap a stone path to move the queen or press
+          Q to cycle through paths. Select the black queen for About Me. Home restores the overview.
+          Select a label to read.
         </span>
         <output className="scene-tip" hidden ref={tip} aria-hidden="true" />
         {failed && (
@@ -88,13 +90,16 @@ export default function Planet({ panel }: { panel?: Place }) {
           </div>
         )}
         {!failed &&
-          pins.map(({ id, x, y, label }) => {
+          pins.map(({ id, x, y, label, row }) => {
             const Icon = icons[id]
             return (
-              <div key={id} className={'annotation ' + id} style={{ left: label, top: y }}>
+              <div key={id} className={'annotation ' + id} style={{ left: label, top: row }}>
                 <div
                   className="leader"
-                  style={{ width: Math.abs(label - x), left: Math.min(x - label, 0) }}
+                  style={{
+                    width: Math.hypot(label - x, row - y),
+                    transform: 'rotate(' + Math.atan2(y - row, x - label) + 'rad)',
+                  }}
                 />
                 <a
                   className="pin"
@@ -111,26 +116,42 @@ export default function Planet({ panel }: { panel?: Place }) {
                   href={'#planet/' + id}
                   tabIndex={-1}
                   aria-hidden="true"
-                  style={{ left: x - label }}
+                  style={{ left: x - label, top: y - row }}
                 />
               </div>
             )
           })}
       </div>
+      {panel && (
+        <a className="closeScene" href="#planet" tabIndex={-1} aria-label="Return to courtyard" />
+      )}
       <div
         className="rotation-tools"
         hidden={failed || !!panel}
         role="group"
-        aria-label="Planet controls"
+        aria-label="Courtyard controls"
       >
+        <span className="path-hint" aria-hidden="true">
+          Drag or dial to rotate <span>·</span> Tap a path to move the queen
+        </span>
         <div className="access">
           <button
             type="button"
-            title="Walk to next path (W)"
-            aria-label="Walk to next path"
-            onClick={() => controller.current?.stroll()}
+            title={raised ? 'Return to oblique view' : 'View from above'}
+            aria-label="View from above"
+            aria-pressed={raised}
+            onClick={() => controller.current?.changeAngle()}
           >
-            <Footprints size={17} />
+            <Map size={17} />
+          </button>
+          <button
+            type="button"
+            title="View underside (B)"
+            aria-label="View underside"
+            aria-keyshortcuts="B"
+            onClick={() => controller.current?.underside()}
+          >
+            <Layers size={17} />
           </button>
           <button
             type="button"
@@ -164,20 +185,20 @@ export default function Planet({ panel }: { panel?: Place }) {
           ref={reset}
           type="button"
           className="reset"
-          title="Reset view (Home)"
-          aria-label="Reset view"
+          title="Back to overview (Home)"
+          aria-label="Back to overview"
           aria-keyshortcuts="Home"
         >
-          <RotateCcw size={19} />
+          <Scan size={17} /> Overview
         </button>
         <div
           className="joystick"
           role="group"
           tabIndex={0}
           ref={pad}
-          aria-label="Rotate planet. Drag the handle or use arrow keys. Home resets the view."
+          aria-label="Rotate the island. Drag the handle or use arrow keys. Home resets the view."
           aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
-          title="Drag to rotate · Arrow keys · Home to reset"
+          title="Rotate island · Arrow keys · Home to reset"
         >
           <svg className="rim" viewBox="0 0 100 100" aria-hidden="true">
             <circle cx="50" cy="50" r="45" stroke="currentColor" strokeWidth=".45" fill="none" />

@@ -19,6 +19,7 @@ export const palette = {
   shadow: 0x928a7e,
   ink: 0x584f4a,
   blue: 0x95abad,
+  glazing: 0x728689,
 }
 export type Tone = keyof typeof palette
 export type Parent = T.Object3D

@@ -2,7 +2,8 @@ import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
 import { mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 
-const origin = 'http://127.0.0.1:4180/'
+const dev = process.argv.includes('--dev')
+const origin = dev ? 'http://127.0.0.1:5173/' : 'http://127.0.0.1:4180/'
 const data = JSON.parse(readFileSync('src/content.json', 'utf8'))
 const ids = Object.keys(data.places).filter((id) => id !== 'dog' || data.dog.enabled)
 const checks = [],
@@ -12,10 +13,12 @@ const ok = (msg) => {
   checks.push(msg)
   console.log('PASS', msg)
 }
-mkdirSync('review', { recursive: true })
-const built = readdirSync('dist', { recursive: true })
-assert(!built.some((n) => /\.(jpe?g|pdf|png|webp)$/i.test(n)))
-ok('No local photos, screenshots or CV in dist')
+mkdirSync('review/island/panels', { recursive: true })
+if (!dev) {
+  const built = readdirSync('dist', { recursive: true })
+  assert(!built.some((n) => /\.(jpe?g|pdf|png|webp)$/i.test(n)))
+  ok('No local photos, screenshots or CV in dist')
+}
 const browser = await chromium.launch({
   channel: 'chrome',
   headless: true,
@@ -41,7 +44,7 @@ try {
   }
   async function snap(name, fullPage = false) {
     await ready()
-    await page.screenshot({ path: 'review/' + name + '.png', fullPage, timeout: 30000 })
+    await page.screenshot({ path: 'review/island/panels/' + name + '.png', fullPage, timeout: 30000 })
     images.push(name)
   }
   async function panel(id) {
@@ -75,7 +78,7 @@ try {
   const controls = page.locator('.rotation-tools')
   const stick = page.locator('.joystick')
   const still = async () => {
-    await page.locator('.stage:not(.turning):not(.grabbing):not(.flying):not(.walking)').waitFor()
+    await page.locator('.stage:not(.turning):not(.grabbing):not(.flying)').waitFor()
     await ready()
   }
   const center = async (locator) => {
@@ -107,6 +110,13 @@ try {
           ? { x: 405, y: 105, width: 630, height: page.viewportSize().height - 198 }
           : { x: 18, y: 125, width: 352, height: 527 },
     })
+  // Wait for the CSS return, which can start late with software WebGL.
+  const recentered = () =>
+    page.waitForFunction(() => {
+      const el = document.querySelector('.knob')
+      const t = new DOMMatrix(getComputedStyle(el).transform)
+      return Math.hypot(t.m41, t.m42) < 1
+    })
   const offset = async () => {
     const [x, y] = await center(stick)
     const [kx, ky] = await center(page.locator('.knob'))
@@ -116,6 +126,8 @@ try {
   await page.locator('.hero').waitFor()
   await ready()
   assert.deepEqual(await page.locator('.hero .bio p').allTextContents(), data.profile.bio)
+  assert.equal(await page.locator('nav a[href="#research"]').textContent(), 'Publications')
+  assert.equal(await page.locator('.heading h2').first().textContent(), 'Publications')
   await links('.hero')
   if (data.papers.length)
     assert.equal(await page.locator('.paper .pdf').getAttribute('href'), data.papers[0].url)
@@ -140,10 +152,10 @@ try {
   ok('6 academic navigation panels open and close')
   await page.locator('.switch').click()
   await page.locator('.pin').first().waitFor()
-  await snap('front')
+  await snap('overview')
   const frame = await canvasShot()
   const initial = await camera()
-  const feet = await position()
+  const originOfQueen = await position()
   await page.waitForTimeout(500)
   assert(frame.equals(await canvasShot()))
   ok('Static front view has identical pixels in two samples')
@@ -156,67 +168,59 @@ try {
     await page.waitForTimeout(120)
     assert.equal(new URL(page.url()).hash, '#planet/' + id, 'mesh ' + id)
     await panel(id)
-    if (['dog', 'about'].includes(id)) await snap('planet-' + id)
+    if (['dog', 'about'].includes(id)) await snap('courtyard-' + id)
     await close()
     ok('3D mesh opens ' + id + ' (' + x + ', ' + y + ')')
   }
-  await page.mouse.move(706, 320)
+  await page.mouse.move(720, 502)
   await page.locator('output:visible').waitFor()
   assert.equal(await page.locator('output').textContent(), 'About Me')
-  await hit('about', 706, 320)
+  await hit('about', 720, 502)
   assert.equal(await camera(), initial)
   assert(await page.locator('canvas:focus').count())
   ok('Hover, panel focus and camera return')
-  if (data.dog.enabled) await hit('dog', 762, 405)
-  else {
-    await page.mouse.click(762, 405)
-    await ready()
+  if (!data.dog.enabled) {
     assert.equal(await page.locator('dialog, .annotation.dog, a[href$="dog"]').count(), 0)
     ok('No companion hotspot or label')
-    await home()
   }
-  await hit('research', 617, 195)
-  await hit('projects', 835, 197)
-  await hit('research', 610, 305)
-  await hit('projects', 836, 333)
-  const seen = new Set()
-  for (const [shot, dx, dy] of [
-    ['East', -385, 0],
-    ['Back', -684, -51],
-    ['West', 385, 0],
-    ['Front', 0, 0],
-  ]) {
-    await home()
-    if (dx) await drag(720, 540, dx, dy)
-    if (!data.dog.enabled) assert.equal(await page.locator('.annotation.dog').count(), 0)
-    if (shot !== 'Front') await snap(shot.toLowerCase())
-    if (shot === 'Back') {
-      await hit('teaching', 680, 244)
-      await hit('awards', 861, 231)
-      await hit('service', 797, 352)
-    }
-    const pins = await page
-      .locator('.pin')
-      .evaluateAll((nodes) => nodes.map((n) => n.hash.split('/')[1]))
-    assert(pins.length > 0)
-    for (const id of pins) {
-      seen.add(id)
-      await page.locator('.pin[href="#planet/' + id + '"]').click()
-      await panel(id)
-      await close()
-    }
-    ok(shot + ' labels and panel closing')
+  await hit('research', 512, 275)
+  await hit('projects', 925, 262)
+  await hit('research', 467, 430)
+  await hit('projects', 977, 425)
+  await hit('teaching', 361, 487)
+  await hit('awards', 1071, 495)
+  await hit('service', 720, 241)
+  const pins = async () =>
+    new Set(
+      await page
+        .locator('.pin:visible')
+        .evaluateAll((nodes) => nodes.map((n) => n.hash.split('/')[1])),
+    )
+  assert.deepEqual(await pins(), new Set(ids))
+  assert.equal(await page.locator('.research .pin').textContent(), 'Publications')
+  for (const id of ids) {
+    await page.locator('.pin[href="#planet/' + id + '"]').click()
+    await panel(id)
+    await close()
   }
-  assert.deepEqual(seen, new Set(ids))
-  await drag(706, 320, 105, 70)
-  // The head can move and tooltips can appear while the camera stays put.
+  ok('All six entries visible and selectable without moving the camera')
+  await page.getByRole('button', { name: 'View from above' }).click()
+  await still()
+  assert.notEqual(await camera(), initial)
+  assert.deepEqual(await pins(), new Set(ids))
+  await snap('raised')
+  await home()
+  assert.equal(await camera(), initial)
+  ok('Raised view, all six labels and overview')
+  await drag(720, 502, 105, 70)
+  // Tooltips can appear while the camera stays put.
   // Check the camera and lower stonework separately from those layers.
   const sampleBase = () => page.screenshot({ clip: { x: 595, y: 620, width: 245, height: 92 } })
   const poseAfterDrag = await camera()
   assert.notEqual(poseAfterDrag, initial)
   const afterDragBase = await sampleBase()
-  const rotated = await canvasShot()
-  assert(!rotated.equals(frame))
+  const panned = await canvasShot()
+  assert(!panned.equals(frame))
   await page.waitForTimeout(450)
   assert.equal(await camera(), poseAfterDrag)
   assert(afterDragBase.equals(await sampleBase()))
@@ -227,7 +231,7 @@ try {
   await home()
   assert.equal(await camera(), initial)
   ok(
-    'Drags from statue and label do not open a panel. No idle rotation. Button and Home reset exactly',
+    'Drags from queen and label do not open a panel. No idle rotation. Button and Home reset exactly',
   )
   const [jx, jy] = await center(stick)
   await page.mouse.move(jx, jy)
@@ -244,6 +248,7 @@ try {
   await page.mouse.up()
   await page.waitForTimeout(370)
   await still()
+  await recentered()
   assert(Math.hypot(...(await offset())) < 1)
   const poseAfterStick = await camera()
   assert.notEqual(poseAfterStick, initial)
@@ -286,29 +291,17 @@ try {
   await home()
   assert.equal(await zoom(), 1)
   ok('Wheel, zoom button, plus/minus keys and both bounds')
-  await page.mouse.move(770, 426)
-  await page.locator('.stage[data-hit="walk"]').waitFor()
-  await page.mouse.click(770, 426)
-  await page.locator('.stage.walking').waitFor()
-  await still()
-  assert.notEqual(await position(), feet)
-  assert.equal(await page.locator('dialog').count(), 0)
-  await home()
+  await page.mouse.click(568, 624)
   await page.keyboard.press('w')
-  await page.locator('.stage.walking').waitFor()
   await still()
-  assert(Number((await position()).split(',')[1]) > 3)
-  await snap('stairs')
-  await home()
-  assert.equal(await position(), feet)
+  assert.equal(await position(), originOfQueen)
+  assert.equal(await page.locator('dialog, .walking').count(), 0)
+  ok('Off-path tap and W leave the queen at rest')
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.keyboard.press('w')
-  await ready()
-  assert.notEqual(await position(), feet)
-  assert.equal(await page.locator('.walking').count(), 0)
-  await home()
+  await hit('about', 740, 510)
+  assert.equal(await camera(), initial)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  ok('Click paving, walk upstairs, return, reduced motion')
+  ok('Extended queen target and reduced-motion return')
   await page.setViewportSize({ width: 1440, height: 630 })
   await ready()
   await drag(720, 370, 45, -14)
@@ -330,7 +323,7 @@ try {
   await still()
   assert(await controls.isVisible())
   assert.equal(beforePanel, await camera())
-  ok('Reading hides controls. Selection, scroll and keyboard leave the rotated pose unchanged')
+  ok('Reading hides controls. Selection, scroll and keyboard leave the orbital pose unchanged')
   await page.setViewportSize({ width: 1440, height: 960 })
   await page.locator('.switch').click()
   await page.locator('.hero').waitFor()
@@ -374,7 +367,8 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await ready()
   await page.evaluate(() => document.activeElement.blur())
-  await snap('mobile-front')
+  assert.deepEqual(await pins(), new Set(ids))
+  await snap('mobile-overview')
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
   const touch = (type, x, y) =>
@@ -383,7 +377,7 @@ try {
       touchPoints: x === undefined ? [] : [{ x, y, id: 1 }],
     })
   const start = await canvasShot()
-  await touch('touchStart', 188, 346)
+  await touch('touchStart', 195, 439)
   await touch('touchMove', 155, 377)
   await touch('touchMove', 45, 423)
   await touch('touchEnd')
@@ -391,7 +385,7 @@ try {
   await still()
   assert(!start.equals(await canvasShot()))
   assert.equal(new URL(page.url()).hash, '#planet')
-  await snap('mobile-rotated')
+  await snap('mobile-panned')
   const [sx, sy] = await center(stick)
   await touch('touchStart', sx, sy)
   await touch('touchMove', sx - 36, sy - 29)
@@ -399,6 +393,7 @@ try {
   await touch('touchCancel')
   await still()
   await page.waitForTimeout(250)
+  await recentered()
   assert(Math.hypot(...(await offset())) < 1)
   const [rx, ry] = await center(page.locator('.reset'))
   await touch('touchStart', rx, ry)
@@ -424,14 +419,14 @@ try {
   assert.equal(await page.locator('dialog').count(), 0)
   await home()
   ok('Two-finger pinch zoom without opening an entry')
-  await touch('touchStart', 188, 346)
+  await touch('touchStart', 195, 439)
   await touch('touchEnd')
   await panel('about')
   assert(await controls.isHidden())
   await close()
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
   await cdp.detach()
-  ok('Emulated touch drag, stick cancellation, reset and portrait tap on mobile')
+  ok('Emulated touch drag, stick cancellation, reset and queen tap on mobile')
   await page.locator('.switch').click()
   await page.locator('.hero').waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= 390))
@@ -447,11 +442,11 @@ try {
   ok('No page errors, console errors or external HTTP requests')
   const version = browser.version()
   writeFileSync(
-    'review/results.json',
+    'review/island/panels/results.json',
     JSON.stringify({ version, renderer: 'Chrome headless · SwiftShader', checks, images }, null, 2),
   )
   writeFileSync(
-    'review/index.html',
+    'review/island/panels/index.html',
     '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Xiaoyi Zhao · 视觉审阅</title><style>body{background:#f6f4ef;color:#253f55;font:16px system-ui;margin:4%}nav{line-height:2.3}a{color:inherit;margin-right:18px}figure{margin:2rem 0}figcaption{margin-bottom:1rem}img{display:block;max-width:100%;box-shadow:0 6px 36px #23354b12}</style><h1>Xiaoyi Zhao · 第二阶段审阅</h1><nav>' +
       images.map((n) => '<a href="#' + n + '">' + n + '</a>').join('') +
       '</nav>' +

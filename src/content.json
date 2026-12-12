@@ -26,7 +26,7 @@
   },
   "places": {
     "about": ["About Me", "About", "About Me"],
-    "research": ["Research & Papers", "Research", "Research"],
+    "research": ["Publications", "Publications", "Publications"],
     "projects": ["Projects", "Projects", "Projects"],
     "teaching": ["Teaching", "Teaching", "Teaching"],
     "service": ["Leadership & Service", "Service", "Service"],

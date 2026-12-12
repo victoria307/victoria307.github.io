@@ -28,7 +28,7 @@ import {
   Shapes,
   UserRound,
 } from 'lucide-react'
-import { Star, Orbit, LibraryPrint, Mountains } from './Art'
+import { Star, LibraryPrint, Mountains } from './Art'
 import original from './content.json'
 import { request, type Snapshot } from './content'
 import './style.css'
@@ -91,7 +91,7 @@ function state() {
   return { planet, panel, slug, base: planet ? '#planet/' : '#' }
 }
 
-function Header({ planet, base }: ReturnType<typeof state>) {
+function Header({ planet, base, panel }: ReturnType<typeof state>) {
   return (
     <header>
       <div className="shell bar">
@@ -102,14 +102,14 @@ function Header({ planet, base }: ReturnType<typeof state>) {
         </a>
         <nav>
           {nav.map((id) => (
-            <a key={id} href={base + id}>
+            <a key={id} href={base + id} aria-current={panel === id ? 'page' : undefined}>
               {places[id][1]}
             </a>
           ))}
         </nav>
         <a className="switch" href={planet ? '#' : '#planet'}>
-          {planet ? <BookOpen size={19} /> : <Orbit />}
-          {planet ? 'Academic View' : 'Planet View'}
+          {planet ? <BookOpen size={19} /> : <Landmark size={19} />}
+          {planet ? 'Academic View' : 'Courtyard View'}
         </a>
       </div>
     </header>
@@ -308,9 +308,9 @@ function Academic() {
         {papers.length > 0 && (
           <section>
             <div className="heading">
-              <h2>Research</h2>
+              <h2>{places.research[0]}</h2>
               <a href="#research">
-                View research <ArrowRight size={17} />
+                View {places.research[1].toLowerCase()} <ArrowRight size={17} />
               </a>
             </div>
             <Paper paper={papers[0]} />
@@ -450,26 +450,33 @@ function Panel({ id, close, slug }: { id: Place; close: string; slug?: string })
   useLayoutEffect(() => {
     const node = dialog.current!
     const source = document.activeElement as HTMLElement | null
-    node.showModal()
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) location.hash = close
+    }
+    if (close === '#planet') {
+      node.show()
+      window.addEventListener('keydown', dismiss)
+    } else node.showModal()
     return () => {
+      window.removeEventListener('keydown', dismiss)
       node.close()
       requestAnimationFrame(() => {
         if (document.querySelector('dialog[open]')) return
         const next =
           source && source !== document.body && source.isConnected
             ? source
-            : document.querySelector<HTMLElement>('nav a[href$="' + id + '"]')
+            : document.querySelector<HTMLElement>('nav a[aria-current]')
         next?.focus({ preventScroll: true })
         if (document.activeElement !== next)
           document.querySelector('canvas')?.focus({ preventScroll: true })
       })
     }
-  }, [id])
+  }, [close])
   useLayoutEffect(() => {
     const el = dialog.current!
     el.scrollTop = 0
     el.querySelector<HTMLElement>('.close')?.focus({ preventScroll: true })
-  }, [slug])
+  }, [slug, id])
   const Icon = icons[id]
   return (
     <dialog
@@ -538,7 +545,7 @@ function App() {
     const item = (view.panel === 'research' ? papers : projects).find((row) => row.slug === view.slug)
     document.title = item
       ? item.title + ' · ' + p.name
-      : (view.panel ? places[view.panel][0] + ' · ' : view.planet ? 'Planet View · ' : '') + p.name
+      : (view.panel ? places[view.panel][0] + ' · ' : view.planet ? 'Courtyard View · ' : '') + p.name
   }, [view])
   return (
     <div className={view.planet ? 'world' : ''}>
@@ -555,7 +562,7 @@ function App() {
       )}
       {view.panel && (
         <Panel
-          key={view.panel}
+          key={view.planet ? 'world' : view.panel}
           id={view.panel}
           slug={view.slug}
           close={view.planet ? '#planet' : '#academic'}

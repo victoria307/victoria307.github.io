@@ -3,12 +3,11 @@ import type { Place } from '../main'
 
 const DEG = Math.PI / 180
 export const tuning = {
-  home: 22 * DEG,
-  minTilt: -36 * DEG,
-  maxTilt: 70 * DEG,
-  stickSpeed: 1.68,
-  keySpeed: 1.28,
-  dragGain: 1.12,
+  home: 27 * DEG,
+  underside: -36 * DEG,
+  raised: 55 * DEG,
+  stickSpeed: 3.4,
+  keySpeed: 2.9,
   glideMs: 48,
   stopMs: 190,
   mouseSlop: 5,
@@ -20,7 +19,7 @@ export const tuning = {
 type Gesture = {
   id: number
   target: HTMLElement
-  kind: 'globe' | 'stick'
+  kind: 'court' | 'stick'
   x: number
   y: number
   time: number
@@ -29,101 +28,97 @@ type Gesture = {
 }
 type Garden = ReturnType<typeof buildGarden>
 
-export function bindRotation(
+export function bindCourtyard(
   garden: Garden,
   canvas: HTMLCanvasElement,
   pad: HTMLElement,
   reset: HTMLButtonElement,
+  onAngle: (raised: boolean) => void,
   publish: (pins: Pin[]) => void,
-  hint: (id: Place | 'walk' | undefined, x?: number, y?: number) => void,
+  hint: (id: Place | 'path' | undefined, x?: number, y?: number) => void,
 ) {
   const stage = canvas.parentElement!
   const cfg = tuning
-  let yaw = 0,
-    tilt = cfg.home,
-    pixels = 1
+  const view = { x: 0, z: 0, azimuth: 0, elevation: cfg.home, zoom: 1 }
+  let pixels = 1
   let vx = 0,
     vy = 0,
     last = 0,
     coast = 0,
     frame = 0
   let paused = false,
-    lowRes = false,
+    inMotion = false,
     dirty = false
   let active: Gesture | undefined
+  let openingTap = false
   const keys = new Set<string>()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const events = new AbortController()
   const opt = { signal: events.signal }
-  let zoom = 1
-  let focus: Place | undefined,
-    proximity = 0,
+  let reveal = 0,
     transition: { start: number; from: number; to: number } | undefined
-  let idle = 0,
-    walkTime = 0,
-    wheelTimer = 0,
-    idleTimer = 0,
-    restTimer = 0,
+  let wheelTimer = 0,
     hovering = 0
   let pinch: { id: number; x: number; y: number; distance: number } | undefined
-  const walk = garden.walk
   const motion = () => reduced.matches || document.documentElement.dataset.motion === 'reduce'
   const blocked = () => paused || !!transition || !!document.querySelector('dialog[open]')
   const arrows = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight']
   const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 
+  // Shared orbital control for the pointer, keys and dial. Keep the up
+  // vector stable, including when crossing the horizon under the island.
   function rotate(dx: number, dy: number) {
-    // Screen right brings the near side to the right. Keep a fixed up axis
-    // and integrate deltas so reversing away from either pole is immediate.
-    const next = clamp(tilt + dy, cfg.minTilt, cfg.maxTilt)
-    if (dx === 0 && next === tilt) return
-    yaw = (yaw - dx) % (2 * Math.PI)
-    tilt = next
+    const tilt = clamp(view.elevation + dy * 0.24, -68 * DEG, 76 * DEG)
+    if (!dx && tilt === view.elevation) return
+    view.azimuth -= dx * 0.26
+    view.elevation = tilt
+    onAngle(tilt === cfg.raised)
     dirty = true
+  }
+  function underside() {
+    if (blocked() || active) return
+    stop()
+    view.x = view.z = 0
+    view.azimuth = 0.12
+    view.elevation = cfg.underside
+    view.zoom = 1
+    onAngle(false)
+    draw(false)
+  }
+  function changeAngle() {
+    if (blocked() || active) return
+    stop()
+    view.elevation = view.elevation === cfg.raised ? cfg.home : cfg.raised
+    onAngle(view.elevation === cfg.raised)
+    draw(false)
   }
   function draw(moving: boolean) {
     if (!canvas.clientWidth || !canvas.clientHeight) return
-    pixels = garden.render(yaw, tilt, moving, zoom, focus, proximity)
-    canvas.dataset.zoom = zoom.toFixed(3)
-    canvas.dataset.camera = [yaw, tilt, proximity].map((v) => v.toFixed(5)).join(',')
-    canvas.dataset.position = walk.position
+    pixels = garden.render(view, reveal)
+    stage.toggleAttribute(
+      'data-overview',
+      view.zoom === 1 && !view.x && !view.z && !view.azimuth && view.elevation === cfg.home,
+    )
+    canvas.dataset.zoom = view.zoom.toFixed(3)
+    canvas.dataset.camera = [view.x, view.z, reveal, view.elevation, view.azimuth]
+      .map((v) => v.toFixed(5))
+      .join(',')
+    canvas.dataset.position = garden.piece.position
       .toArray()
       .map((v) => v.toFixed(3))
       .join(',')
-    stage.classList.toggle('walking', walk.moving)
     if (moving) clearHint()
     dirty = false
-    if (moving !== lowRes) stage.classList.toggle('turning', moving)
-    lowRes = moving
-    if (!moving && !paused) publish(garden.labels(yaw))
+    if (moving !== inMotion) stage.classList.toggle('turning', moving)
+    inMotion = moving
+    if (!paused && !transition) publish(garden.labels())
   }
 
-  function idleLater() {
-    clearTimeout(idleTimer)
-    if (!motion() && !paused && !document.hidden) {
-      idleTimer = window.setTimeout(() => {
-        if (
-          !active &&
-          !blocked() &&
-          !keys.size &&
-          !walk.moving &&
-          !coast &&
-          !wheelTimer &&
-          stage.querySelector('.annotation.about')
-        ) {
-          idle = performance.now()
-          schedule()
-        }
-        idleLater()
-      }, 12000)
-    }
-  }
-  function cancelIdle() {
-    clearTimeout(restTimer)
-    if (idle) {
-      idle = 0
-      walk.rest(0)
-      dirty = true
+  function finishGesture() {
+    if (dirty) draw(false)
+    else if (inMotion) {
+      stage.classList.remove('turning')
+      inMotion = false
     }
   }
   function clearHint() {
@@ -133,13 +128,13 @@ export function bindRotation(
     hint(undefined)
   }
   function hover(e: PointerEvent) {
-    if (e.pointerType !== 'mouse' || blocked() || lowRes || e.target !== canvas || e.buttons)
+    if (e.pointerType !== 'mouse' || blocked() || inMotion || e.target !== canvas || e.buttons)
       return clearHint()
     if (hovering) cancelAnimationFrame(hovering)
     hovering = requestAnimationFrame(() => {
       hovering = 0
       const hit = pick(e)
-      const id = hit?.id ?? (hit?.route ? 'walk' : undefined)
+      const id = hit?.id ?? (hit?.path ? 'path' : undefined)
       if (!id) return clearHint()
       stage.dataset.hit = id
       hint(id, e.clientX, e.clientY)
@@ -152,15 +147,14 @@ export function bindRotation(
     frame = 0
     if (transition) {
       const t = motion() ? 1 : clamp((now - transition.start) / 410, 0, 1)
-      proximity = transition.from + (transition.to - transition.from) * t * t * (3 - 2 * t)
+      reveal = transition.from + (transition.to - transition.from) * t * t * (3 - 2 * t)
       if (t === 1) {
-        proximity = transition.to
-        if (!paused) focus = undefined
+        reveal = transition.to
         transition = undefined
         stage.classList.remove('flying')
       }
       draw(t < 1)
-      if (transition || (!paused && walk.moving)) schedule()
+      if (transition) schedule()
       return
     }
     if (blocked() || document.hidden) return
@@ -170,7 +164,7 @@ export function bindRotation(
     const driven = active?.kind === 'stick' || keys.size > 0
     if (driven) rotate((vx * elapsed) / 1000, (vy * elapsed) / 1000)
     else if (coast) {
-      // Integrate the exponential analytically. No residual spin at rest.
+      // Integrate the exponential analytically. No residual drift at rest.
       const dt = clamp(now - coast, 0, cfg.stopMs)
       const prior = clamp(previous - coast, 0, dt)
       const distance =
@@ -180,36 +174,25 @@ export function bindRotation(
         vx = vy = coast = 0
       }
     }
-    const walking = walk.moving
-    if (walking) {
-      if (motion()) walk.settle()
-      else walk.advance(clamp((now - walkTime) / 1000, 0, 0.115))
-      walkTime = now
-      dirty = true
-    } else if (idle) {
-      const t = clamp((now - idle) / 1400, 0, 1)
-      walk.rest(t)
-      // Keep full quality and labels throughout a short, low-rate head movement.
-      garden.render(yaw, tilt, false, zoom, focus, proximity)
-      if (t >= 1) idle = 0
-      else restTimer = window.setTimeout(schedule, 90)
-      return
-    }
+    if (garden.route.advance(elapsed / 1000, motion())) dirty = true
     const continuing =
-      walk.moving || (driven && (vx !== 0 || vy !== 0) && (dirty || !elapsed)) || coast !== 0
+      garden.route.moving || (driven && (vx !== 0 || vy !== 0) && (dirty || !elapsed)) || coast !== 0
     if (dirty) draw(!!continuing || !!active?.moved || !!wheelTimer)
     if (continuing) schedule()
-    else if (!active?.moved && !wheelTimer && lowRes) draw(false)
+    else if (!active?.moved && !wheelTimer) finishGesture()
   }
   function cancelMotion() {
+    if (garden.route.moving) {
+      garden.route.pause()
+      dirty = true
+    }
     if (frame) cancelAnimationFrame(frame)
     vx = vy = coast = frame = 0
   }
   function glide() {
     if (motion() || Math.hypot(vx, vy) < 0.06) {
       cancelMotion()
-      if (dirty || lowRes) draw(false)
-      if (walk.moving) schedule()
+      finishGesture()
       return
     }
     coast = last = performance.now()
@@ -222,7 +205,6 @@ export function bindRotation(
   }
   function stop() {
     clearHint()
-    cancelIdle()
     clearTimeout(wheelTimer)
     wheelTimer = 0
     if (pinch && stage.hasPointerCapture(pinch.id)) stage.releasePointerCapture(pinch.id)
@@ -235,48 +217,44 @@ export function bindRotation(
     stage.classList.remove('grabbing')
     keys.clear()
     cancelMotion()
-    if (lowRes || dirty) draw(false)
+    finishGesture()
   }
   function read(panel?: Place) {
-    if (panel === focus && paused === !!panel) return
+    // Only transitions into and out of the reader move the island.
+    if (paused === !!panel) return
     stop()
     paused = !!panel
-    if (panel) focus = panel
-    walkTime = 0
+    if (motion()) {
+      reveal = panel ? 1 : 0
+      transition = undefined
+      stage.classList.remove('flying')
+      draw(false)
+      return
+    }
     stage.classList.add('flying')
-    transition = { from: proximity, to: panel ? 1 : 0, start: performance.now() }
-    idleLater()
+    transition = { from: reveal, to: panel ? 1 : 0, start: performance.now() }
     schedule()
   }
   function zoomBy(factor: number, scroll = false) {
     if (blocked() || (!pinch && active)) return
-    cancelIdle()
-    zoom = clamp(zoom * factor, cfg.minZoom, cfg.maxZoom)
+    view.zoom = clamp(view.zoom * factor, cfg.minZoom, cfg.maxZoom)
     dirty = true
     if (scroll) {
       clearTimeout(wheelTimer)
       wheelTimer = window.setTimeout(() => {
         wheelTimer = 0
-        dirty = true
         schedule()
       }, 135)
     }
     schedule()
   }
-  function stroll() {
-    if (blocked() || active) return
-    stop()
-    walk.next(motion())
-    walkTime = performance.now()
-    dirty = true
-    schedule()
-  }
   function home() {
     if (blocked()) return
-    yaw = 0
-    zoom = 1
-    walk.reset()
-    tilt = cfg.home
+    garden.route.reset()
+    view.x = view.z = view.azimuth = 0
+    view.zoom = 1
+    view.elevation = cfg.home
+    onAngle(false)
     dirty = true
     stop()
   }
@@ -307,7 +285,7 @@ export function bindRotation(
     if (blocked() || e.button !== 0) return
     if (
       e.pointerType === 'touch' &&
-      active?.kind === 'globe' &&
+      active?.kind === 'court' &&
       e.currentTarget === stage &&
       !pinch &&
       active.id !== e.pointerId
@@ -326,22 +304,18 @@ export function bindRotation(
     }
     if (active || !e.isPrimary) return
     const target = e.currentTarget as HTMLElement
-    const kind = target === pad ? 'stick' : 'globe'
+    const kind = target === pad ? 'stick' : 'court'
     const el = e.target as Element
     const link = el.closest<HTMLAnchorElement>('.annotation a')?.hash.split('/')[1] as
       | Place
       | undefined
-    if (kind === 'globe' && !link && e.pointerType !== 'touch' && !pick(e)) return
     clearHint()
-    cancelIdle()
     clearTimeout(wheelTimer)
     wheelTimer = 0
     e.preventDefault()
     keys.clear()
     cancelMotion()
-    if (lowRes || dirty) draw(false)
-    // Hold a moving subject still so release picks the same object.
-    if (walk.moving && kind === 'stick') schedule()
+    finishGesture()
     target.setPointerCapture(e.pointerId)
     const gesture: Gesture = {
       id: e.pointerId,
@@ -389,9 +363,17 @@ export function bindRotation(
     a.x = e.clientX
     a.y = e.clientY
     a.time = now
-    const gain = cfg.dragGain / (pixels * 3.6)
+    const gain = 1 / pixels
+    if (e.shiftKey) {
+      view.x = clamp(view.x - dx * gain, -4, 4)
+      view.z = clamp(view.z - dy * gain, -3, 3)
+      vx = vy = 0
+      dirty = true
+      schedule()
+      return
+    }
     rotate(dx * gain, dy * gain)
-    const speed = Math.min((1000 * gain) / dt, 1.13 / Math.max(0.001, Math.hypot(dx, dy)))
+    const speed = Math.min((1000 * gain) / dt, 3.6 / Math.max(0.001, Math.hypot(dx, dy)))
     vx = dx * speed
     vy = dy * speed
     schedule()
@@ -400,12 +382,11 @@ export function bindRotation(
     const a = active
     if (pinch && (e.pointerId === a?.id || e.pointerId === pinch.id)) {
       stop()
-      if (walk.moving) schedule()
       return
     }
     if (!a || e.pointerId !== a.id) return
     if (blocked()) return stop()
-    if (a.kind === 'globe' && (e.clientX !== a.x || e.clientY !== a.y)) move(e)
+    if (a.kind === 'court' && (e.clientX !== a.x || e.clientY !== a.y)) move(e)
     active = undefined
     stage.classList.remove('grabbing')
     if (a.kind === 'stick') center()
@@ -416,13 +397,12 @@ export function bindRotation(
       if (chosen) {
         const trigger = a.link ? stage.querySelector<HTMLElement>('.' + a.link + ' .pin') : canvas
         trigger?.focus({ preventScroll: true })
+        openingTap = true
         location.hash = 'planet/' + chosen
-      } else if (hit?.route) {
-        walk.set(hit.route, motion())
-        walkTime = performance.now()
-        dirty = true
+      } else if (hit?.path) {
+        garden.route.move(hit.path, motion())
+        startSlide()
       }
-      if (walk.moving || dirty) schedule()
       return
     } else if (performance.now() - a.time > 67) vx = vy = 0
     glide()
@@ -430,10 +410,15 @@ export function bindRotation(
   function lost(e: PointerEvent) {
     if (e.pointerId === active?.id || e.pointerId === pinch?.id) {
       stop()
-      if (walk.moving) schedule()
     }
   }
 
+  function startSlide() {
+    clearHint()
+    last = performance.now()
+    dirty = true
+    schedule()
+  }
   function keyVector() {
     const x = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))
     const y = Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp'))
@@ -452,6 +437,18 @@ export function bindRotation(
     )
       return
     if ((e.target as Element)?.closest?.('input,textarea,select,[contenteditable=true]')) return
+    if (e.key.toLowerCase() === 'q' && !e.repeat && !active && view.elevation > 10 * DEG) {
+      e.preventDefault()
+      stop()
+      garden.route.next(motion())
+      startSlide()
+      return
+    }
+    if (e.key.toLowerCase() === 'b') {
+      e.preventDefault()
+      if (!e.repeat) underside()
+      return
+    }
     if (e.key === 'Home') {
       e.preventDefault()
       if (!e.repeat) home()
@@ -462,12 +459,7 @@ export function bindRotation(
       zoomBy(e.key === '-' || e.key === '_' ? 1 / 1.18 : 1.18)
       return
     }
-    if (e.key.toLowerCase() === 'w' && !e.repeat) {
-      stroll()
-      return
-    }
     if (!arrows.includes(e.key)) return
-    cancelIdle()
     e.preventDefault()
     if (active || e.repeat || keys.has(e.key)) return
     if (!keys.size) {
@@ -494,6 +486,26 @@ export function bindRotation(
     el.addEventListener('lostpointercapture', lost, opt)
     el.addEventListener('dragstart', (e) => e.preventDefault(), opt)
   }
+  // Mobile Chrome may dispatch a compatibility click to the newly mounted
+  // reader or its close area after the stage has already handled pointerup.
+  // Consume only that click, never a new press or keyboard activation.
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      openingTap = false
+    },
+    { capture: true, ...opt },
+  )
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (!openingTap || event.detail === 0) return
+      openingTap = false
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    { capture: true, ...opt },
+  )
   // The completed pointer sequence decides the action. Keep native Enter on links.
   stage.addEventListener(
     'click',
@@ -517,45 +529,33 @@ export function bindRotation(
   window.addEventListener('keydown', keydown, opt)
   window.addEventListener('keyup', keyup, opt)
   function suspend() {
-    if (motion() && walk.moving) {
-      walk.settle()
-      dirty = true
-    }
     stop()
     if (transition) {
-      proximity = transition.to
+      reveal = transition.to
       transition = undefined
       stage.classList.remove('flying')
       draw(false)
     }
-    if (!paused && !document.hidden && walk.moving) {
-      walkTime = performance.now()
-      schedule()
-    }
-    idleLater()
   }
   window.addEventListener('blur', suspend, opt)
   document.addEventListener('visibilitychange', suspend, opt)
   reduced.addEventListener('change', suspend, opt)
-  idleLater()
   const resize = new ResizeObserver(() => {
     stop()
     draw(false)
-    if (transition || walk.moving) schedule()
+    if (transition) schedule()
   })
   resize.observe(canvas)
   return {
     read,
     zoomBy,
-    stroll,
+    changeAngle,
+    underside,
     suspend,
     release() {
       resize.disconnect()
       events.abort()
-      clearTimeout(idleTimer)
-      clearTimeout(restTimer)
-      idle = 0
-      lowRes = dirty = false
+      inMotion = dirty = false
       stop()
       garden.release()
     },

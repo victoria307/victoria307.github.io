@@ -3,7 +3,12 @@ import * as T from 'three'
 // Orthographic depth pairs cancel a smooth slope while retaining creases.
 // Distances are in scene units, so the court detail keeps its small shadows.
 export function stonePass(renderer: T.WebGLRenderer) {
-  const buffer = new T.WebGLRenderTarget(2, 2, { depthTexture: new T.DepthTexture(2, 2), samples: 4 })
+  // Allocate once at a supported sample count. No history, blur or lower
+  // resolution override during movement.
+  const buffer = new T.WebGLRenderTarget(2, 2, {
+    depthTexture: new T.DepthTexture(2, 2),
+    samples: Math.min(4, renderer.capabilities.maxSamples),
+  })
   const post = new T.Scene()
   const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   const mat = new T.ShaderMaterial({
@@ -38,7 +43,8 @@ export function stonePass(renderer: T.WebGLRenderer) {
         delta=mat2(.362,-.932,.932,.362)*delta;
       }
       vec3 color=col.rgb/col.a*exp(-ao*.085);
-      color+=.01+(grain-.5)*.014;
+      // Preserve the black point on polished stone.
+      color+=(.01+(grain-.5)*.014)*smoothstep(.008,.15,color.g);
       gl_FragColor=vec4(color,col.a);
       #include <colorspace_fragment>
       gl_FragColor.rgb*=col.a;
@@ -47,13 +53,8 @@ export function stonePass(renderer: T.WebGLRenderer) {
   const plane = new T.PlaneGeometry(2, 2)
   post.add(new T.Mesh(plane, mat))
   return {
-    draw(scene: T.Scene, camera: T.OrthographicCamera, span: number, moving = false) {
+    draw(scene: T.Scene, camera: T.OrthographicCamera, span: number) {
       const { width: w, height: h } = renderer.domElement
-      const samples = moving ? 0 : 4
-      if (buffer.samples !== samples) {
-        buffer.dispose()
-        buffer.samples = samples
-      }
       buffer.setSize(w, h)
       mat.uniforms.extent.value.set((span * w) / h, span)
       renderer.setRenderTarget(buffer)

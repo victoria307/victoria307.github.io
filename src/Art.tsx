@@ -8,23 +8,6 @@ export function Star({ size = 22 }: { size?: number }) {
     </svg>
   )
 }
-export function Orbit() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 32 32"
-      width="24"
-      height="24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-    >
-      <circle cx="16" cy="16" r="10.3" />
-      <path d="M6 16C-13 40 46 7 25 11M3 21Q1 29 25 15" />
-      <path fill="currentColor" d="M26 2q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4" />
-    </svg>
-  )
-}
 
 function seedGenerator(seed: number) {
   return () => {

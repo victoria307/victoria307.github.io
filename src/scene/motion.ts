@@ -1,44 +1,51 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-// Use a coarser sampling of the *same* sculpted surfaces while rotating.
-// Positions, normals, colours, transforms and the original picking mesh stay intact.
-export function motionDetail(world: T.Group) {
-  const grids: { geometry: T.BufferGeometry; full: T.BufferAttribute; preview: T.BufferAttribute }[] =
-    []
-  world.traverse((object) => {
-    if (!(object instanceof T.Mesh)) return
-    const g = object.geometry
+// Bake only opaque, untextured, fixed stonework. One batch per material
+// per landmark keeps the full triangle set and the original picking ID.
+// Contact shadows retain their transparency order. Keep the queen independent.
+export function batchStone(root: T.Group) {
+  root.updateWorldMatrix(true, true)
+  const inverse = root.matrixWorld.clone().invert()
+  const batches = new Map<T.MeshStandardMaterial, T.Mesh[]>()
+  root.traverse((m) => {
     if (
-      !(
-        g instanceof T.SphereGeometry ||
-        g instanceof T.TorusGeometry ||
-        g instanceof T.TubeGeometry
-      ) ||
-      !g.index
+      !(m instanceof T.Mesh) ||
+      !(m.material instanceof T.MeshStandardMaterial) ||
+      m.material.transparent ||
+      m.material.map ||
+      !m.castShadow ||
+      !m.receiveShadow
     )
       return
-    const [cols, rows] =
-      g instanceof T.SphereGeometry
-        ? [g.parameters.widthSegments, g.parameters.heightSegments]
-        : g instanceof T.TorusGeometry
-          ? [g.parameters.tubularSegments, g.parameters.radialSegments]
-          : [g.parameters.radialSegments, g.parameters.tubularSegments]
-    if (cols * rows < 110 || (cols + 1) * (rows + 1) !== g.attributes.position.count) return
-    const step = cols >= 96 ? 3 : 2
-    const indices: number[] = []
-    for (let y = 0; y < rows; y += step) {
-      const next = Math.min(y + step, rows)
-      for (let x = 0; x < cols; x += step) {
-        const d = Math.min(step, cols - x)
-        const a = y * (cols + 1) + x,
-          b = next * (cols + 1) + x
-        if (g instanceof T.TorusGeometry) indices.push(b, a, b + d, a, a + d, b + d)
-        else indices.push(a, b, a + d, b, b + d, a + d)
-      }
-    }
-    grids.push({ geometry: g, full: g.index, preview: new T.Uint16BufferAttribute(indices, 1) })
+    if (!batches.has(m.material)) batches.set(m.material, [])
+    batches.get(m.material)!.push(m)
   })
-  return (moving: boolean) => {
-    for (const { geometry, full, preview } of grids) geometry.setIndex(moving ? preview : full)
+  for (const [material, parts] of batches) {
+    if (parts.length < 4) continue
+    const local = parts.map((m) => {
+      const g = m.geometry.clone()
+      g.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, m.matrixWorld))
+      g.deleteAttribute('uv')
+      if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
+      return g
+    })
+    const merged = mergeGeometries(local)
+    if (!merged) continue
+    for (const m of parts) {
+      m.removeFromParent()
+      m.geometry.dispose()
+    }
+    const batch = new T.Mesh(merged, material)
+    batch.name = root.name + ' · ' + material.name
+    batch.castShadow = batch.receiveShadow = true
+    root.add(batch)
   }
+}
+
+// Keep the same sampling grid through gestures and camera moves.
+// Cap supersampling for high DPI panels; avoid upscaling a sub-CSS buffer.
+export function renderScale(w: number, h: number, dpr: number) {
+  const target = Math.min(2, Math.max(1.25, dpr))
+  return Math.max(1, Math.min(target, 2400 / Math.max(w, h), Math.sqrt(3600000 / (w * h))))
 }
